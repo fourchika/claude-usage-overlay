@@ -1,0 +1,3 @@
+node_modules/
+# machine-specific launcher shortcuts (regenerate with: npm run shortcut)
+*.lnk

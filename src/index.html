@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+    />
+    <title>Claude Usage</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="card" class="card">
+      <div class="sheen" aria-hidden="true"></div>
+
+      <button id="close" class="close" title="Quit  ·  Ctrl+Shift+U hide  ·  Ctrl+Shift+G glass">
+        <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
+          <path d="M5 5 L19 19 M19 5 L5 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" />
+        </svg>
+      </button>
+
+      <div class="content">
+        <div class="header">
+          <span class="brand">
+            <span class="logo" aria-hidden="true"></span>
+            <span class="brand-name">Claude</span>
+            <span id="plan" class="plan"></span>
+          </span>
+          <span id="status" class="status"><i class="dot"></i></span>
+        </div>
+
+        <div class="metrics">
+          <div class="metric" id="m-session">
+            <div class="metric-top">
+              <span class="m-label">5-hour session</span>
+              <span class="m-val" id="sessionVal">—</span>
+            </div>
+            <div class="track"><div class="fill" id="sessionFill"></div></div>
+            <div class="m-sub" id="sessionReset">—</div>
+          </div>
+
+          <div class="metric" id="m-weekly">
+            <div class="metric-top">
+              <span class="m-label">Weekly</span>
+              <span class="m-val" id="weeklyVal">—</span>
+            </div>
+            <div class="track"><div class="fill" id="weeklyFill"></div></div>
+            <div class="m-sub" id="weeklyReset">—</div>
+          </div>
+
+          <div class="metric hidden" id="m-opus">
+            <div class="metric-top">
+              <span class="m-label">Weekly · Opus</span>
+              <span class="m-val" id="opusVal">—</span>
+            </div>
+            <div class="track"><div class="fill" id="opusFill"></div></div>
+            <div class="m-sub" id="opusReset">—</div>
+          </div>
+
+          <div class="metric hidden" id="m-extra">
+            <div class="metric-top">
+              <span class="m-label">Extra usage</span>
+              <span class="m-val" id="extraVal">—</span>
+            </div>
+            <div class="track"><div class="fill" id="extraFill"></div></div>
+            <div class="m-sub" id="extraReset">pay-as-you-go</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="hint" class="hint hidden"></div>
+      <div id="toast" class="toast"></div>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

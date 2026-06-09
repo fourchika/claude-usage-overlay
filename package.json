@@ -1,0 +1,37 @@
+{
+  "name": "claude-usage-overlay",
+  "version": "1.0.0",
+  "description": "Always-on-top liquid-glass desktop overlay showing your live Claude usage — rolling 5-hour session and weekly limits with reset countdowns.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --enable-logging",
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File make-shortcut.ps1"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "anthropic",
+    "usage",
+    "rate-limit",
+    "overlay",
+    "electron",
+    "glassmorphism",
+    "liquid-glass",
+    "widget",
+    "windows"
+  ],
+  "author": "fourchika",
+  "license": "MIT",
+  "homepage": "https://github.com/fourchika/claude-usage-overlay#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fourchika/claude-usage-overlay.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fourchika/claude-usage-overlay/issues"
+  },
+  "devDependencies": {
+    "electron": "^32.2.0"
+  }
+}
