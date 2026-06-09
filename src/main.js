@@ -1,16 +1,30 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  globalShortcut,
+  Tray,
+  Menu,
+  Notification,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { getUsage } = require('./account');
+const history = require('./history');
 
-const CONFIG_PATH = path.join(os.homedir(), '.usage-overlay.json');
+// own config file so the v2 copy can run side by side with the original
+const CONFIG_PATH = path.join(os.homedir(), '.usage-overlay-pro.json');
 const DEFAULT_CONFIG = {
   x: null,
   y: null,
   glassMode: 'liquid', // liquid | acrylic | mica | acrylicSolid  (cycle with Ctrl+Shift+G)
+  compact: false, // tiny pill view (Ctrl+Shift+C / tray / chevron)
+  notifications: true, // 80% / 95% / session-reset alerts
+  hideHintShown: false, // one-time "still in tray" balloon
 };
 
 // Glass presets. Transparent modes let CSS own the shape → perfectly round
@@ -30,10 +44,20 @@ const WIN_W = CARD_W + MARGIN * 2;
 const HEADER_BLOCK = 60; // header + paddings
 const ROW_H = 50; // per metric row
 const ROW_GAP = 10;
+const SPARK_BLOCK = 36; // 5-hour sparkline strip
+const COMPACT_CARD_W = 230;
+const COMPACT_CARD_H = 44;
 const REFRESH_MS = 60000;
 
+const ICON_PATH = path.join(
+  __dirname,
+  '..',
+  'assets',
+  process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+);
+
 let win = null;
-let refreshTimer = null;
+let tray = null;
 let lastSnapshot = null;
 let lastRows = 2;
 let config = loadConfig();
@@ -61,7 +85,74 @@ function saveConfig() {
 }
 
 function heightFor(rows) {
-  return MARGIN * 2 + HEADER_BLOCK + rows * ROW_H + (rows - 1) * ROW_GAP;
+  return MARGIN * 2 + HEADER_BLOCK + rows * ROW_H + (rows - 1) * ROW_GAP + SPARK_BLOCK;
+}
+
+function windowSize() {
+  if (config.compact) return [COMPACT_CARD_W + MARGIN * 2, COMPACT_CARD_H + MARGIN * 2];
+  return [WIN_W, heightFor(lastRows)];
+}
+
+function applyWindowSize() {
+  if (!win || win.isDestroyed()) return;
+  const [w, h] = windowSize();
+  win.setSize(w, h, false);
+}
+
+// ---- notifications ---------------------------------------------------------
+
+const THRESHOLDS = [80, 95];
+const ALERT_LABELS = { session: '5-hour session', weekly: 'Weekly limit', opus: 'Weekly Opus limit' };
+const alertState = {}; // key -> { level, prev }
+
+function notify(title, body) {
+  if (!config.notifications || !Notification.isSupported()) return;
+  try {
+    const n = new Notification({ title, body, icon: ICON_PATH });
+    n.on('click', () => {
+      if (win && !win.isDestroyed()) {
+        win.show();
+        win.focus();
+      }
+    });
+    n.show();
+  } catch {
+    /* notifications are best-effort */
+  }
+}
+
+function checkAlerts(snap) {
+  for (const key of Object.keys(ALERT_LABELS)) {
+    const m = snap[key];
+    const st = alertState[key] || (alertState[key] = { level: 0, prev: null });
+    if (!m) {
+      st.level = 0;
+      st.prev = null;
+      continue;
+    }
+    const util = m.util;
+
+    // a big drop = the window reset; release alerts and celebrate the session
+    if (st.prev != null && st.prev - util >= 30) {
+      if (key === 'session' && st.prev >= 60) {
+        notify('Session reset', 'Your 5-hour Claude window is fresh — usage is back.');
+      }
+      st.level = 0;
+    }
+
+    let level = 0;
+    for (const t of THRESHOLDS) if (util >= t) level = t;
+    if (level > st.level) {
+      notify(
+        `${ALERT_LABELS[key]} at ${Math.round(util)}%`,
+        level >= 95 ? 'Almost out — consider pausing heavy work.' : 'Heads up: usage is getting high.'
+      );
+      st.level = level;
+    } else if (level < st.level) {
+      st.level = level; // dropped back below a threshold → allow re-alerting later
+    }
+    st.prev = util;
+  }
 }
 
 // ---- usage polling ---------------------------------------------------------
@@ -74,17 +165,27 @@ async function poll() {
   } catch (e) {
     snap = { error: 'network', message: String((e && e.message) || e) };
   }
-  lastSnapshot = snap;
 
-  // Resize window to fit the number of meters we actually have.
   if (snap && snap.ok) {
+    history.append(snap);
+    snap.pace = history.pace(snap.session ? snap.session.resetsAt : null);
+    snap.spark = history.sparkSeries();
+    checkAlerts(snap);
+
+    if (tray) {
+      const s = snap.session ? Math.round(snap.session.util) + '%' : '—';
+      const w = snap.weekly ? Math.round(snap.weekly.util) + '%' : '—';
+      tray.setToolTip(`Claude · 5h ${s} · 7d ${w}`);
+    }
+
+    // Resize window to fit the number of meters we actually have.
     const rows = 2 + (snap.opus ? 1 : 0) + (snap.extra ? 1 : 0);
-    if (rows !== lastRows && win && !win.isDestroyed()) {
+    if (rows !== lastRows) {
       lastRows = rows;
-      const [w] = win.getSize();
-      win.setSize(w, heightFor(rows), false);
+      applyWindowSize();
     }
   }
+  lastSnapshot = snap;
 
   if (win && !win.isDestroyed()) win.webContents.send('usage:update', snap);
 
@@ -113,7 +214,7 @@ function clampToDisplays(x, y, h) {
 
 function createWindow() {
   const mode = GLASS[config.glassMode] || GLASS.acrylic;
-  const h = heightFor(lastRows);
+  const [w, h] = windowSize();
   const wa = screen.getPrimaryDisplay().workArea;
 
   let x = config.x;
@@ -126,7 +227,7 @@ function createWindow() {
   }
 
   const opts = {
-    width: WIN_W,
+    width: w,
     height: h,
     x,
     y,
@@ -175,6 +276,7 @@ function createWindow() {
       solid: !mode.transparent,
       silent: true,
     });
+    win.webContents.send('view:mode', { compact: config.compact, silent: true });
   });
 
   win.on('moved', () => {
@@ -201,9 +303,7 @@ function recreateWindow() {
   createWindow();
 }
 
-function cycleGlass() {
-  const idx = GLASS_ORDER.indexOf(config.glassMode);
-  const next = GLASS_ORDER[(idx + 1) % GLASS_ORDER.length];
+function setGlass(next, silent) {
   config.glassMode = next;
   saveConfig();
   recreateWindow();
@@ -214,15 +314,148 @@ function cycleGlass() {
       mode: next,
       label: mode.label,
       solid: !mode.transparent,
-      silent: false,
+      silent: !!silent,
     });
   });
+  updateTrayMenu();
+}
+
+function cycleGlass() {
+  const idx = GLASS_ORDER.indexOf(config.glassMode);
+  setGlass(GLASS_ORDER[(idx + 1) % GLASS_ORDER.length], false);
+}
+
+function setCompact(v) {
+  config.compact = !!v;
+  saveConfig();
+  applyWindowSize();
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('view:mode', { compact: config.compact, silent: false });
+  }
+  updateTrayMenu();
+}
+
+function toggleVisible() {
+  if (!win) return;
+  if (win.isVisible()) win.hide();
+  else {
+    win.show();
+    win.focus();
+  }
+}
+
+function hideToTray() {
+  if (!win || win.isDestroyed()) return;
+  win.hide();
+  if (tray && !config.hideHintShown && process.platform === 'win32') {
+    config.hideHintShown = true;
+    saveConfig();
+    try {
+      tray.displayBalloon({
+        title: 'Still running',
+        content: 'Claude Usage is in the tray. Click the icon (or Ctrl+Shift+U) to bring it back.',
+      });
+    } catch {
+      /* balloon is a nicety */
+    }
+  }
+}
+
+// ---- autostart ---------------------------------------------------------------
+
+// In dev (`electron .`) the login item must point at electron.exe + the app dir.
+function autostartTarget() {
+  return process.defaultApp
+    ? { path: process.execPath, args: [path.resolve(process.argv[1] || app.getAppPath())] }
+    : {};
+}
+
+function getAutostart() {
+  try {
+    return app.getLoginItemSettings(autostartTarget()).openAtLogin;
+  } catch {
+    return false;
+  }
+}
+
+function setAutostart(v) {
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!v, ...autostartTarget() });
+  } catch {
+    /* unsupported platform */
+  }
+}
+
+// ---- tray --------------------------------------------------------------------
+
+function updateTrayMenu() {
+  if (!tray) return;
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Show / hide', click: toggleVisible },
+      { type: 'separator' },
+      {
+        label: 'Compact mode',
+        type: 'checkbox',
+        checked: config.compact,
+        accelerator: 'CmdOrCtrl+Shift+C',
+        click: () => setCompact(!config.compact),
+      },
+      {
+        label: 'Glass style',
+        submenu: GLASS_ORDER.map((m) => ({
+          label: GLASS[m].label,
+          type: 'radio',
+          checked: config.glassMode === m,
+          click: () => {
+            if (config.glassMode !== m) setGlass(m, false);
+          },
+        })),
+      },
+      {
+        label: 'Notifications',
+        type: 'checkbox',
+        checked: config.notifications,
+        click: () => {
+          config.notifications = !config.notifications;
+          saveConfig();
+          updateTrayMenu();
+        },
+      },
+      {
+        label: 'Start with Windows',
+        type: 'checkbox',
+        checked: getAutostart(),
+        click: () => {
+          setAutostart(!getAutostart());
+          updateTrayMenu();
+        },
+      },
+      { type: 'separator' },
+      { label: 'Refresh now', click: () => poll() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ])
+  );
+}
+
+function createTray() {
+  try {
+    tray = new Tray(ICON_PATH);
+  } catch {
+    return; // no tray (e.g. missing icon) — the overlay still works
+  }
+  tray.setToolTip('Claude Usage');
+  tray.on('click', toggleVisible);
+  updateTrayMenu();
 }
 
 // ---- IPC -------------------------------------------------------------------
 
 ipcMain.on('app:quit', () => app.quit());
+ipcMain.on('window:hide', hideToTray);
 ipcMain.on('glass:cycle', cycleGlass);
+ipcMain.on('view:toggleCompact', () => setCompact(!config.compact));
 ipcMain.on('window:nudge', (_e, { dx, dy }) => {
   if (!win || win.isDestroyed()) return;
   const [px, py] = win.getPosition();
@@ -247,19 +480,14 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('com.claude.usage-overlay');
+    if (process.platform === 'win32') app.setAppUserModelId('com.claude.usage-overlay-pro');
     poll(); // start fetching immediately
     createWindow();
+    createTray();
 
-    globalShortcut.register('CommandOrControl+Shift+U', () => {
-      if (!win) return;
-      if (win.isVisible()) win.hide();
-      else {
-        win.show();
-        win.focus();
-      }
-    });
+    globalShortcut.register('CommandOrControl+Shift+U', toggleVisible);
     globalShortcut.register('CommandOrControl+Shift+G', cycleGlass);
+    globalShortcut.register('CommandOrControl+Shift+C', () => setCompact(!config.compact));
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

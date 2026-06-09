@@ -1,17 +1,25 @@
 'use strict';
 
-/* Renderer: paints live Claude usage (session + weekly meters) into the glass
-   card. Data arrives from main via window.overlay; countdowns tick locally. */
+/* Renderer: paints live Claude usage (meters + pace + sparkline) into the
+   glass card. Data arrives from main via window.overlay; countdowns tick
+   locally. Also drives the compact pill view. */
 
 const el = (id) => document.getElementById(id);
 
 const dom = {
   card: el('card'),
   close: el('close'),
+  collapse: el('collapse'),
   plan: el('plan'),
   status: el('status'),
   hint: el('hint'),
   toast: el('toast'),
+  pace: el('sessionPace'),
+  spark: el('spark'),
+  sparkWrap: el('sparkWrap'),
+  cSession: el('cSession'),
+  cWeekly: el('cWeekly'),
+  cStatus: el('cStatus'),
   metrics: {
     session: { box: el('m-session'), val: el('sessionVal'), fill: el('sessionFill'), sub: el('sessionReset') },
     weekly: { box: el('m-weekly'), val: el('weeklyVal'), fill: el('weeklyFill'), sub: el('weeklyReset') },
@@ -23,6 +31,7 @@ const dom = {
 // resets[key] = epoch ms (or null); the 1s ticker rewrites the sub-labels.
 const resets = { session: null, weekly: null, opus: null };
 let lastError = null;
+let lastSpark = null;
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -48,6 +57,10 @@ function untilText(ms, prefix) {
   return `${prefix} ${s}`;
 }
 
+function clockText(ms) {
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 function paintMeter(m, data, key) {
   if (!data) {
     m.box.classList.add('hidden');
@@ -65,13 +78,111 @@ function paintMeter(m, data, key) {
   if (key) resets[key] = data.resetsAt ?? null;
 }
 
+function paintPace(pace) {
+  if (!pace) {
+    dom.pace.textContent = '';
+    dom.pace.classList.remove('hot');
+    return;
+  }
+  if (pace.etaMs && pace.hitsBeforeReset) {
+    dom.pace.textContent = `≈ limit ${clockText(pace.etaMs)}`;
+    dom.pace.classList.add('hot');
+  } else if (pace.ratePerHour >= 0.5) {
+    const r = pace.ratePerHour;
+    dom.pace.textContent = `+${r >= 10 ? Math.round(r) : r.toFixed(1)}%/h · safe`;
+    dom.pace.classList.remove('hot');
+  } else {
+    dom.pace.textContent = 'idle';
+    dom.pace.classList.remove('hot');
+  }
+}
+
+function paintCompact(snap) {
+  const set = (node, m) => {
+    if (!m) {
+      node.textContent = '—';
+      node.style.color = '';
+      return;
+    }
+    const util = Math.round(m.util);
+    node.textContent = util + '%';
+    node.style.color = colorFor(util)[0];
+  };
+  set(dom.cSession, snap.session);
+  set(dom.cWeekly, snap.weekly);
+}
+
+// ---- sparkline ---------------------------------------------------------------
+
+function drawSpark(series) {
+  lastSpark = series;
+  const c = dom.spark;
+  if (!c || !series || series.length < 2) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth || 1;
+  const h = c.clientHeight || 1;
+  c.width = Math.round(w * dpr);
+  c.height = Math.round(h * dpr);
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const t1 = Date.now();
+  const t0 = t1 - 5 * 3600 * 1000;
+  const X = (t) => ((t - t0) / (t1 - t0)) * w;
+  const Y = (s) => h - 2 - (Math.min(100, Math.max(0, s)) / 100) * (h - 5);
+
+  const cur = series[series.length - 1][1];
+  const [c0] = colorFor(cur);
+
+  // area fill under the line
+  ctx.beginPath();
+  ctx.moveTo(X(series[0][0]), h);
+  for (const [t, s] of series) ctx.lineTo(X(t), Y(s));
+  ctx.lineTo(X(series[series.length - 1][0]), h);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(255,255,255,0.20)');
+  grad.addColorStop(1, 'rgba(255,255,255,0.02)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // the line itself
+  ctx.beginPath();
+  for (let i = 0; i < series.length; i++) {
+    const [t, s] = series[i];
+    if (i === 0) ctx.moveTo(X(t), Y(s));
+    else ctx.lineTo(X(t), Y(s));
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 1.4;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // glowing tip at "now"
+  const tip = series[series.length - 1];
+  ctx.beginPath();
+  ctx.arc(X(tip[0]), Y(tip[1]), 2, 0, Math.PI * 2);
+  ctx.fillStyle = c0;
+  ctx.shadowColor = c0;
+  ctx.shadowBlur = 5;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+// ---- status / chrome ---------------------------------------------------------
+
 function setStatus(kind) {
-  dom.status.classList.remove('idle', 'warn', 'err');
-  if (kind) dom.status.classList.add(kind);
+  for (const node of [dom.status, dom.cStatus]) {
+    node.classList.remove('idle', 'warn', 'err');
+    if (kind) node.classList.add(kind);
+  }
 }
 
 function setStatusTip(text) {
   dom.status.title = text || '';
+  dom.cStatus.title = text || '';
 }
 
 function showHint(msg) {
@@ -131,6 +242,10 @@ function render(snap) {
   paintMeter(dom.metrics.extra, snap.extra, null);
   if (snap.extra) dom.metrics.extra.sub.textContent = 'pay-as-you-go';
 
+  paintPace(snap.pace);
+  paintCompact(snap);
+  if (snap.spark) drawSpark(snap.spark);
+
   tickCountdowns();
 }
 
@@ -146,7 +261,12 @@ function tickCountdowns() {
 
 dom.close.addEventListener('click', (e) => {
   e.preventDefault();
-  window.overlay.quit();
+  window.overlay.hide();
+});
+
+dom.collapse.addEventListener('click', (e) => {
+  e.preventDefault();
+  window.overlay.toggleCompact();
 });
 
 window.addEventListener('keydown', (e) => {
@@ -170,6 +290,12 @@ window.overlay.onGlassMode((info) => {
   if (!info) return;
   document.body.classList.toggle('solid', !!info.solid);
   if (!info.silent) showToast('Glass: ' + info.label);
+});
+window.overlay.onViewMode((info) => {
+  if (!info) return;
+  document.body.classList.toggle('compact', !!info.compact);
+  // canvas size changes with the layout; repaint once the resize settles
+  if (!info.compact && lastSpark) setTimeout(() => drawSpark(lastSpark), 120);
 });
 setInterval(tickCountdowns, 1000);
 

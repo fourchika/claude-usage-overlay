@@ -13,9 +13,15 @@
     <div id="card" class="card">
       <div class="sheen" aria-hidden="true"></div>
 
-      <button id="close" class="close" title="Quit  ·  Ctrl+Shift+U hide  ·  Ctrl+Shift+G glass">
+      <button id="close" class="close" title="Hide to tray  ·  Ctrl+Shift+U show/hide  ·  quit from tray">
         <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
           <path d="M5 5 L19 19 M19 5 L5 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" />
+        </svg>
+      </button>
+
+      <button id="collapse" class="collapse" title="Compact mode  ·  Ctrl+Shift+C">
+        <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
+          <path d="M6 10 L12 16 L18 10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
         </svg>
       </button>
 
@@ -36,7 +42,10 @@
               <span class="m-val" id="sessionVal">—</span>
             </div>
             <div class="track"><div class="fill" id="sessionFill"></div></div>
-            <div class="m-sub" id="sessionReset">—</div>
+            <div class="m-sub-row">
+              <span class="pace" id="sessionPace"></span>
+              <span class="m-sub" id="sessionReset">—</span>
+            </div>
           </div>
 
           <div class="metric" id="m-weekly">
@@ -66,6 +75,19 @@
             <div class="m-sub" id="extraReset">pay-as-you-go</div>
           </div>
         </div>
+
+        <div class="spark" id="sparkWrap">
+          <canvas id="spark"></canvas>
+          <span class="spark-cap">last 5h</span>
+        </div>
+      </div>
+
+      <div class="compact-row" id="compactRow">
+        <span class="logo" aria-hidden="true"></span>
+        <span class="c-item"><span class="c-label">5h</span><span class="c-val" id="cSession">—</span></span>
+        <span class="c-div"></span>
+        <span class="c-item"><span class="c-label">7d</span><span class="c-val" id="cWeekly">—</span></span>
+        <span id="cStatus" class="status c-status"><i class="dot"></i></span>
       </div>
 
       <div id="hint" class="hint hidden"></div>

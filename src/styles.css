@@ -233,6 +233,114 @@ body {
   text-align: right;
 }
 
+/* pace (burn-rate projection) shares the sub line with the reset countdown */
+.m-sub-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pace {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.pace.hot {
+  color: #ff8a82;
+  text-shadow: 0 0 6px rgba(255, 69, 58, 0.45);
+}
+.pace:empty {
+  display: none;
+}
+
+/* ---- 5-hour sparkline ---- */
+
+.spark {
+  position: relative;
+  height: 27px;
+  margin-top: -2px;
+}
+
+.spark canvas {
+  display: block;
+  width: 100%;
+  height: 27px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.spark-cap {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+}
+
+/* ============================= compact pill ============================= */
+
+.compact-row {
+  display: none;
+}
+
+body.compact .content,
+body.compact .hint {
+  display: none;
+}
+
+body.compact .compact-row {
+  position: relative;
+  z-index: 4;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+}
+
+body.compact .card {
+  border-radius: 22px;
+}
+
+.c-item {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.c-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.c-val {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+}
+
+.c-div {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.c-status {
+  margin-left: auto;
+}
+
 /* ============================= chrome ============================= */
 
 .hint {
@@ -254,10 +362,10 @@ body {
   display: none;
 }
 
-.close {
+.close,
+.collapse {
   position: absolute;
   top: 9px;
-  right: 9px;
   z-index: 7;
   width: 18px;
   height: 18px;
@@ -274,7 +382,14 @@ body {
   transition: opacity 0.18s ease, transform 0.18s ease, background 0.18s ease;
   -webkit-app-region: no-drag;
 }
-.card:hover .close {
+.close {
+  right: 9px;
+}
+.collapse {
+  right: 31px;
+}
+.card:hover .close,
+.card:hover .collapse {
   opacity: 1;
   transform: scale(1);
 }
@@ -282,8 +397,26 @@ body {
   background: rgba(255, 69, 58, 0.88);
   color: #fff;
 }
-.close:active {
+.collapse:hover {
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+.close:active,
+.collapse:active {
   transform: scale(0.9);
+}
+
+/* compact: only the expand chevron, centered vertically on the pill */
+body.compact .close {
+  display: none;
+}
+body.compact .collapse {
+  top: 50%;
+  right: 30px;
+  margin-top: -9px;
+}
+body.compact .collapse svg {
+  transform: rotate(180deg);
 }
 
 .toast {
