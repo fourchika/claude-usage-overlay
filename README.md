@@ -1,111 +1,178 @@
-# Claude Usage Overlay
+<div align="center">
 
-A small always-on-top **liquid-glass** widget that shows your **live Claude
-usage** — the rolling **5-hour session** limit and the **weekly** limit, with
-reset countdowns — and drags anywhere on your screen.
+# Claude Usage Overlay Pro
 
-**v2** turns it from a passive meter into something that actively keeps you
-from getting surprised by limits:
+**Always-on-top liquid-glass widget showing your live Claude usage.**  
+Session burn-rate · weekly limits · reset countdowns · desktop alerts — all from your existing Claude Code login.
 
-- **Burn-rate projection** — learns your pace from local history and warns
-  *"≈ limit 5:42 PM"* when you're on track to hit 100% before the reset
-  (or shows *"+8%/h · safe"* when you're not).
-- **Native notifications** at **80%** and **95%** of any limit, plus a
-  *"Session reset"* note when your 5-hour window is fresh again.
-- **5-hour sparkline** — a tiny chart of your session usage history right in
-  the card.
-- **System tray** — show/hide, compact mode, glass style, notifications
-  on/off, start with Windows, refresh now, quit. The ✕ now hides to the tray
-  instead of quitting.
-- **Compact pill mode** — a tiny `5h 42% · 7d 67%` pill for when the full
-  card is too much (chevron button, tray, or `Ctrl+Shift+C`).
-- **Start with Windows** — toggle from the tray menu.
+![Windows 11](https://img.shields.io/badge/Windows_11-0078D4?style=flat&logo=windows11&logoColor=white)
+![Electron](https://img.shields.io/badge/Electron_32-47848F?style=flat&logo=electron&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat)
+![Version](https://img.shields.io/badge/version-2.0-a78bfa?style=flat)
 
-It reads the live data from the same account endpoint Claude Code's own
-`/usage` command uses, authenticated with the OAuth token Claude Code already
-stores on your machine. **No network setup, no API key, nothing hardcoded** —
-each user's own local token is used, and it's only ever sent to Anthropic's
-API. Usage history stays in a local file and never leaves your machine.
+</div>
 
-## Requirements
+---
 
-- **Windows** (the frosted-glass materials are Win11; the default transparent
-  liquid-glass mode also works on Win10 / macOS / Linux)
-- **Node.js** 18+
-- **Claude Code installed and logged in** with a **Pro or Max subscription**
-  (the `/usage` data is a subscription feature; API-key logins don't have it)
+<div align="center">
+  <img src="assets/screenshot.png" alt="Claude Usage Overlay — liquid glass card on Windows 11 desktop" width="360" />
+</div>
 
-## Install & run
+---
+
+## What it does
+
+The overlay reads the same OAuth token Claude Code stores on your machine and polls `api.anthropic.com/api/oauth/usage` every 60 seconds. It shows:
+
+- **5-hour session meter** with a live *"resets in Xh Ym"* countdown
+- **Weekly meter** (and Opus / extra-usage rows if your plan has them)
+- **Burn-rate pace line** — *"≈ limit 5:42 PM"* when you're on track to hit the cap, *"+8%/h · safe"* when you're not
+- **5-hour sparkline** charting session utilization history
+- **Desktop notifications** at 80 % and 95 % of any limit, plus a *"Session reset"* ping when your window clears
+
+Everything else — window position, glass style, compact mode — is remembered between launches.
+
+---
+
+## Features
+
+| Feature | Details |
+|---|---|
+| **Live meters** | Color-coded bars: green → amber → red as utilization climbs |
+| **Reset countdowns** | Live `resets in Xh Ym` under each meter, ticking every second |
+| **Burn-rate projection** | Learns your pace from local history; warns before you hit the wall |
+| **5-hour sparkline** | Canvas chart of session usage over the last 5 hours |
+| **Threshold notifications** | 80 % and 95 % alerts per limit; re-arms after each reset |
+| **Compact pill mode** | Collapses to a tiny `5h 42% · 7d 18%` badge for your monitor corner |
+| **4 glass styles** | Liquid glass · Acrylic frost · Mica · Acrylic solid |
+| **System tray** | Hides on ✕; right-click for full controls including Start with Windows |
+| **Offline-resilient** | Cached numbers survive restarts; exponential back-off on 429s |
+| **Single instance** | Second launch brings the existing window to front |
+
+---
+
+## Prerequisites
+
+| Requirement | Notes |
+|---|---|
+| **Windows 10 or 11** | Glass blur effects require Windows 11 + transparency enabled |
+| **Node.js 18+** | Only needed for the install step |
+| **Claude Code** | Must be installed and signed in with a **Pro or Max** subscription |
+
+> The overlay reads `~/.claude/.credentials.json` — the file Claude Code already writes. No API key, no extra sign-in.
+
+---
+
+## Installation
 
 ```powershell
+# 1. Clone the repo
+git clone https://github.com/fourchika/claude-usage-overlay.git
+cd claude-usage-overlay
+
+# 2. Install (downloads Electron, ~130 MB one-time)
 npm install
+
+# 3. Run
 npm start
 ```
 
-### Launch from a desktop icon
+The widget appears in the **top-right corner** of your primary display and starts fetching usage immediately.
+
+---
+
+## Desktop shortcut
+
+Run once to create a **"Claude Usage Pro"** shortcut (with icon) on your Desktop and in the project folder — launches with no terminal window:
 
 ```powershell
 npm run shortcut
 ```
 
-Creates a **"Claude Usage"** shortcut (with icon) on your Desktop and in the
-project folder. Double-click it to launch the overlay — no terminal window.
+---
 
-## Use
+## Usage
 
-- **Move it:** drag the card anywhere. Arrow keys nudge 1px (Shift = 10px).
-  Position is remembered.
-- **Hide / show:** `Ctrl+Shift+U` from anywhere, or click the tray icon.
-- **Compact mode:** `Ctrl+Shift+C`, the chevron button (hover the card), or
-  the tray menu.
-- **Glass style:** `Ctrl+Shift+G` cycles **Liquid glass → Acrylic frost → Mica
-  → Acrylic (solid)** — also available as a tray submenu. Your choice is saved.
-- **Hide to tray:** hover the card → click the ✕ (top-right). The app keeps
-  running and notifying; **Quit** lives in the tray menu.
+### Moving & resizing
 
-## What it shows
+| Action | How |
+|---|---|
+| **Move** | Drag the card anywhere; position is saved |
+| **Nudge** | Arrow keys (hold `Shift` for ×10 px) |
 
-- **5-hour session** — % of your rolling session limit, live *"resets in …"*,
-  and the **pace line**: *"≈ limit 5:42 PM"* (red) if your current burn rate
-  hits 100% before the reset, *"+X%/h · safe"* otherwise, *"idle"* when
-  you're not using Claude.
-- **Weekly** — % of your 7-day limit + reset countdown
-- **Weekly · Opus** and **Extra usage** rows appear automatically only if your
-  plan has them
-- **Sparkline** — your session utilization over the last 5 hours
-- A small status dot: green = live, amber = a refresh is paused/reconnecting
-  (hover for detail), red = needs sign-in
+### Keyboard shortcuts
 
-Refreshes every 60 seconds; the countdowns tick every second between refreshes.
+| Shortcut | Action |
+|---|---|
+| `Ctrl+Shift+U` | Show / hide overlay |
+| `Ctrl+Shift+C` | Toggle compact pill mode |
+| `Ctrl+Shift+G` | Cycle glass style |
 
-## Notifications
+All shortcuts work globally — even when the overlay isn't focused.
 
-Enabled by default; toggle in the tray menu. You get one alert when a limit
-crosses **80%**, another at **95%**, and a friendly *"Session reset"* when a
-heavily-used 5-hour window rolls over. Alerts re-arm automatically after each
-reset. Clicking a notification brings the overlay to the front.
+### Tray menu (right-click the tray icon)
 
-## Glass & corners (Windows note)
+- Show / hide
+- Compact mode
+- **Glass style** submenu — Liquid glass · Acrylic frost · Mica · Acrylic solid
+- Notifications on/off
+- Start with Windows
+- Refresh now
+- Quit
 
-There's an OS trade-off: a fully **transparent** window gives perfectly round
-corners (the default **Liquid glass** mode) but no desktop blur, while the
-**acrylic/mica** materials give real desktop frost but force a rectangular
-window. Pick whichever you prefer with `Ctrl+Shift+G`. For any glass effect,
-**Settings → Personalization → Colors → Transparency effects** must be **on**.
+---
 
-## Config & data files
+## Glass modes
 
-| file                            | contents                                          |
-| ------------------------------- | ------------------------------------------------- |
-| `~/.usage-overlay.json`         | position, glass mode, compact, notifications      |
-| `~/.usage-overlay-history.json` | local usage history (7 days, pruned automatically) |
+| Mode | Effect | Best for |
+|---|---|---|
+| **Liquid glass** *(default)* | Transparent window, perfect round corners, CSS glow | Windows 11 / any OS |
+| **Acrylic frost** | Real desktop blur via DWM, transparent window | Windows 11 |
+| **Mica** | Desktop-sampled background tint, solid window | Windows 11 22H2+ |
+| **Acrylic solid** | Desktop blur, solid rectangular window | Windows 10 / 11 |
 
-Config keys: `x`, `y`, `glassMode` (`liquid` \| `acrylic` \| `mica` \|
-`acrylicSolid`), `compact`, `notifications`.
+> **Tip:** For any blur effect, enable **Settings → Personalization → Colors → Transparency effects**.
+
+---
 
 ## How auth works
 
-The overlay reads `~/.claude/.credentials.json` (written by Claude Code). If the
-access token has expired it refreshes it via the standard OAuth refresh grant
-and writes the rotated tokens back atomically (with a one-time `.overlay-bak`
-backup). Nothing is sent anywhere except Anthropic's own API.
+1. Reads `~/.claude/.credentials.json` (written by Claude Code).
+2. If the access token is expired, refreshes it via the standard OAuth refresh grant against `platform.claude.com/v1/oauth/token`.
+3. Writes rotated tokens back **atomically** (same-volume rename), with a one-time `.overlay-bak` backup.
+4. Your token is sent **only to `api.anthropic.com`**. Nothing is logged or sent elsewhere.
+
+---
+
+## Data files
+
+| File | Contents |
+|---|---|
+| `~/.usage-overlay-pro.json` | Window position, glass mode, compact flag, notifications toggle |
+| `~/.usage-overlay-pro-cache.json` | Last good usage snapshot (shown on cold start while fetching) |
+| `~/.usage-overlay-history.json` | Local 7-day history used for the sparkline and pace projection |
+
+---
+
+## Troubleshooting
+
+**"No Claude login found" / red dot**  
+Open Claude Code and sign in. The overlay picks up new credentials on the next poll (within 60 s).
+
+**Amber dot, numbers frozen**  
+You've been rate-limited by Anthropic's usage API. The overlay backs off automatically (2 → 4 → 8 min, capped at 10) and shows the last known numbers until the window clears.
+
+**Overlay not visible**  
+Press `Ctrl+Shift+U` or click the tray icon in the system notification area.
+
+**No glass blur / rectangular window**  
+Transparency effects are off. Enable them in **Settings → Personalization → Colors → Transparency effects**, or switch to **Liquid glass** mode which doesn't need them.
+
+**Overlay jumps to the wrong monitor**  
+Drag it to where you want it — the position is saved immediately on release.
+
+---
+
+## License
+
+MIT © [fourchika](https://github.com/fourchika)
